@@ -15,10 +15,7 @@ import com.wurmonline.client.renderer.cell.GroundItemCellRenderable;
 import org.gotti.wurmunlimited.modloader.ReflectionUtil;
 
 import java.lang.reflect.Field;
-import java.util.Collection;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Consumer;
 
 
@@ -37,7 +34,10 @@ public class OutlineRender {
     private static long nextNotify = Long.MIN_VALUE;
 
     static public void render(WorldRender wr, Queue queue) {
-        if (entries.isEmpty()) return;
+        if (entries.isEmpty()) {
+            MapMarkers.update(Collections.emptyMap());
+            return;
+        }
         if (pickRenderer == null) {
             try {
                 pickRenderer = ReflectionUtil.getPrivateField(wr, ReflectionUtil.getField(WorldRender.class, "pickRenderer"));
@@ -57,12 +57,16 @@ public class OutlineRender {
 
             final boolean doNotify = nextNotify < System.currentTimeMillis();
             if (doNotify) nextNotify = System.currentTimeMillis() + 5000;
+            Map<Long, MapMarkers.Marker> markers = new HashMap<>();
 
             Consumer<CellRenderable> process = item -> {
                 for (ScanEntry entry : entries) {
                     if (entry.condition.test(item)) {
                         renderOutline(queue, item, entry.color);
                         if (doNotify && entry.notify) doNotify(item, entry.color);
+                        if (MapMarkers.isAvailable()) {
+                            markers.put(item.getId(), new MapMarkers.Marker(item, entry));
+                        }
                         break;
                     }
                 }
@@ -70,6 +74,7 @@ public class OutlineRender {
 
             items.forEach(process);
             creatures.forEach(process);
+            MapMarkers.update(markers);
         } catch (ReflectiveOperationException e) {
             e.printStackTrace();
         }
